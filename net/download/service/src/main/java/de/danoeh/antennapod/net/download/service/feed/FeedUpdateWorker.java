@@ -29,6 +29,7 @@ import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.database.FeedDatabaseWriter;
 import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.net.common.NetworkUtils;
+import de.danoeh.antennapod.net.common.youtube.YouTubeFeedUrl;
 import de.danoeh.antennapod.model.download.DownloadError;
 import de.danoeh.antennapod.model.download.DownloadResult;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -238,6 +239,18 @@ public class FeedUpdateWorker extends Worker {
             return null;
         }
         feedHandlerResult.feed.setLastRefreshAttempt(System.currentTimeMillis());
+        if (feedHandlerResult.feed.getImageUrl().startsWith(Feed.PREFIX_GENERATIVE_COVER)
+                && YouTubeFeedUrl.isYouTubeFeedUrl(feedHandlerResult.feed.getDownloadUrl())) {
+            String previousImageUrl = feed.getImageUrl();
+            if (previousImageUrl != null && !previousImageUrl.startsWith(Feed.PREFIX_GENERATIVE_COVER)) {
+                feedHandlerResult.feed.setImageUrl(previousImageUrl);
+            } else {
+                String youtubeImageUrl = YouTubeFeedUrl.resolveImageUrl(feedHandlerResult.feed.getDownloadUrl());
+                if (youtubeImageUrl != null) {
+                    feedHandlerResult.feed.setImageUrl(youtubeImageUrl);
+                }
+            }
+        }
         Feed savedFeed = FeedDatabaseWriter.updateFeed(getApplicationContext(), feedHandlerResult.feed, false);
 
         if (request.getFeedfileId() == 0) {

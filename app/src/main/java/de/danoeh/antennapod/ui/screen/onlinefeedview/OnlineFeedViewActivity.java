@@ -300,6 +300,12 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
                 return;
             }
             Feed feed = handlerResult.feed;
+            if (TextUtils.isEmpty(feed.getImageUrl()) || YouTubeFeedUrl.isYouTubeFeedUrl(feed.getDownloadUrl())) {
+                String imageUrl = YouTubeFeedUrl.resolveImageUrl(feed.getDownloadUrl());
+                if (imageUrl != null) {
+                    feed.setImageUrl(imageUrl);
+                }
+            }
             feed.setState(Feed.STATE_NOT_SUBSCRIBED);
             feed.setLastRefreshAttempt(System.currentTimeMillis());
             FeedDatabaseWriter.updateFeed(this, feed, false);

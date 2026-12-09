@@ -19,6 +19,10 @@ public final class YouTubeFeedUrl {
             "<link[^>]*rel=\"canonical\"[^>]*href=\"([^\"]+)\"[^>]*>");
     private static final Pattern CANONICAL_LINK_REVERSED = Pattern.compile(
             "<link[^>]*href=\"([^\"]+)\"[^>]*rel=\"canonical\"[^>]*>");
+    private static final Pattern OG_IMAGE = Pattern.compile(
+            "<meta[^>]*property=\"og:image\"[^>]*content=\"([^\"]+)\"[^>]*>");
+    private static final Pattern OG_IMAGE_REVERSED = Pattern.compile(
+            "<meta[^>]*content=\"([^\"]+)\"[^>]*property=\"og:image\"[^>]*>");
 
     private YouTubeFeedUrl() {
     }
@@ -82,6 +86,68 @@ public final class YouTubeFeedUrl {
             return normalized;
         }
         return FEED_BASE + "?channel_id=" + channelId;
+    }
+
+    public static boolean isYouTubeFeedUrl(String feedUrl) {
+        return toPageUrl(feedUrl) != null;
+    }
+
+    public static String resolveImageUrl(String feedUrl) {
+        String pageUrl = toPageUrl(feedUrl);
+        if (pageUrl == null) {
+            return null;
+        }
+        Request request = new Request.Builder().url(pageUrl).build();
+        try (Response response = AntennapodHttpClient.getHttpClient().newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
+                Log.w(TAG, "Could not load " + pageUrl + ": HTTP " + response.code());
+                return null;
+            }
+            String imageUrl = findOpenGraphImage(response.body().string());
+            if (imageUrl == null) {
+                Log.w(TAG, "No image found on " + pageUrl);
+                return null;
+            }
+            if (imageUrl.startsWith("//")) {
+                imageUrl = "https:" + imageUrl;
+            }
+            return imageUrl.replace("/default.jpg", "/hqdefault.jpg");
+        } catch (IOException | IllegalArgumentException e) {
+            Log.w(TAG, "Could not resolve image for " + pageUrl, e);
+            return null;
+        }
+    }
+
+    static String toPageUrl(String feedUrl) {
+        if (feedUrl == null) {
+            return null;
+        }
+        HttpUrl httpUrl = HttpUrl.parse(feedUrl);
+        if (httpUrl == null || !isYouTubeHost(httpUrl.host())
+                || !httpUrl.encodedPath().startsWith("/feeds/videos.xml")) {
+            return null;
+        }
+        String channelId = httpUrl.queryParameter("channel_id");
+        if (channelId != null && !channelId.isEmpty()) {
+            return "https://www.youtube.com/channel/" + channelId;
+        }
+        String playlistId = httpUrl.queryParameter("playlist_id");
+        if (playlistId != null && !playlistId.isEmpty()) {
+            return "https://www.youtube.com/playlist?list=" + playlistId;
+        }
+        return null;
+    }
+
+    static String findOpenGraphImage(String body) {
+        Matcher matcher = OG_IMAGE.matcher(body);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        matcher = OG_IMAGE_REVERSED.matcher(body);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return null;
     }
 
     static String convertLocally(String url) {
